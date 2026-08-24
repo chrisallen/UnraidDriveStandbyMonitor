@@ -1,7 +1,8 @@
 <?
 #Pull some default data
 libxml_use_internal_errors(true); # Suppress any warnings from xml errors.
-$docroot = $docroot ?? $_SERVER['DOCUMENT_ROOT'] ?: '/usr/local/emhttp';
+$docroot = $docroot ?? ($_SERVER['DOCUMENT_ROOT'] ?? '');
+$docroot = $docroot ?: '/usr/local/emhttp';
 $pluginRoot = "$docroot/plugins/$scriptName";
 $defaults = @parse_ini_file("$docroot/plugins/DriveStandbyMonitor/default.cfg") ?: [];
 $DB_FILE = $defaults["DB_LOCATION"];
@@ -44,24 +45,26 @@ class DisksInfo {
 
         foreach ($disks as $key => &$val){
 
-            if ( $val["type"] == "Flash" ) {
+            if ( ($val["type"] ?? "") == "Flash" ) {
                 unset($disks[$key]);
+                continue;
             }
 
-            if ( $val["device"] == "" ) {
+            if ( empty($val["device"]) ) {
                 unset($disks[$key]);
+                continue;
             }
 
             $val["type"] = $val["type"] ?? "Dev";
 
             $val = [
-                "id" => $val["id"],
-                "name" => $this->cleanName($val["name"]),
+                "id" => $val["id"] ?? $val["device"],
+                "name" => $this->cleanName($val["name"] ?? $val["device"]),
                 "device" => $val["device"],
-                "transport" => $val["transport"],
+                "transport" => $val["transport"] ?? "",
                 "type" => $val["type"],
-                "rotational" => $val["rotational"],
-                "spundown" => ($val["spundown"]) ? 0 : 1, #TODO Look into removing this negation
+                "rotational" => $val["rotational"] ?? null,
+                "spundown" => !empty($val["spundown"]) ? 0 : 1, #TODO Look into removing this negation
                 "date" => time()
             ];
 
@@ -80,18 +83,18 @@ class DisksInfo {
 
     # Getter to convert a serial number into the disk name
     public function getDeviceName( $serial = '' ){
-        return $this->disksBySerial[ $serial ]['name'];
+        return $this->disksBySerial[ $serial ]['name'] ?? null;
 
     }
 
     # Getter to convert a serial number into the device
     public function getDevice( $serial = '' ){
-        return $this->disksBySerial[ $serial ]['device'];
+        return $this->disksBySerial[ $serial ]['device'] ?? null;
     }
 
     # Getter to convert a serial number into the device type
     public function getDeviceType( $serial = '' ){
-        return $this->disksBySerial[ $serial ]['type'];
+        return $this->disksBySerial[ $serial ]['type'] ?? null;
     }
 }
 
@@ -106,6 +109,7 @@ class DSMDB extends SQLite3 {
 
     public function __construct( $dbname ){
         $this->open( $dbname );
+        $this->busyTimeout(5000);
         $this->createTable();
 
     }
@@ -113,6 +117,7 @@ class DSMDB extends SQLite3 {
     # Helper function to create the table if needed
     private function createTable(){
         $this->exec("CREATE TABLE IF NOT EXISTS 'standby' ( id INTEGER PRIMARY KEY AUTOINCREMENT, drive VARCHAR(32), state INTEGER, date INTEGER );");
+        $this->exec("CREATE INDEX IF NOT EXISTS 'idx_standby_drive_date' ON 'standby' ('drive', 'date');");
     }
 
     # Get a count of the standby logs for the drives
@@ -215,20 +220,41 @@ class DSMDB extends SQLite3 {
 
     # Log the current disks' information into the database
     public function logEntries ( $disks = [] ) {
-        foreach ( $disks as $disk ){
-            $this->exec("INSERT INTO 'standby' ('drive', 'state', 'date') VALUES ('".$disk["id"]."', ".$disk["spundown"].", ".$disk["date"].");");
-            $this->trimOldEntries();
-        }
+        $this->exec("BEGIN IMMEDIATE TRANSACTION;");
 
+        try {
+            $statement = $this->prepare("INSERT INTO 'standby' ('drive', 'state', 'date') VALUES (:drive, :state, :date);");
+
+            foreach ( $disks as $disk ){
+                $statement->bindValue(':drive', $disk["id"], SQLITE3_TEXT);
+                $statement->bindValue(':state', $disk["spundown"], SQLITE3_INTEGER);
+                $statement->bindValue(':date', $disk["date"], SQLITE3_INTEGER);
+                $result = $statement->execute();
+
+                if ( $result === false ) {
+                    throw new RuntimeException($this->lastErrorMsg());
+                }
+
+                $result->finalize();
+                $statement->reset();
+            }
+
+            $this->trimOldEntries();
+            $this->exec("COMMIT;");
+        } catch ( Throwable $error ) {
+            $this->exec("ROLLBACK;");
+            throw $error;
+        }
     }
 
     private function trimOldEntries () {
-        $this->exec("DELETE FROM 'standby' WHERE date(date) < date('now', '-30 day');");
+        $this->exec("DELETE FROM 'standby' WHERE date < CAST(strftime('%s', 'now', '-30 days') AS INTEGER);");
     }
 
     # Reset the database
     public function resetDB () {
         $this->exec("DELETE FROM 'standby';");
+        $this->exec("VACUUM;");
 
     }
     

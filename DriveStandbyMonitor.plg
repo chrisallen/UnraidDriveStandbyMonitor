@@ -2,16 +2,16 @@
 
 <!DOCTYPE PLUGIN [
 <!ENTITY name           "DriveStandbyMonitor">
-<!ENTITY author         "Eldon McGuinness">
-<!ENTITY version        "2024.05.10-001">
+<!ENTITY author         "Eldon McGuinness / Chris Allen">
+<!ENTITY version        "2026.08.24-001">
 <!ENTITY launch         "Tools/DriveStandbyMonitor"> 
-<!ENTITY pluginURL      "https://github.com/EldonMcGuinness/UnraidDriveStandbyMonitor/raw">
+<!ENTITY pluginURL      "https://raw.githubusercontent.com/chrisallen/UnraidDriveStandbyMonitor">
 <!ENTITY boot           "/boot/config/plugins/&name;">
 <!ENTITY emhttp         "/usr/local/emhttp/plugins/&name;">
 <!ENTITY source         "&boot;/&name;">
-<!ENTITY supportURL     "{https://forums.unraid.net/topic/147982-drive-standby-monitor-plugin-support/}">
-<!ENTITY md5            "8399b64b9f2556692d6c3ca68961b0bd">
-<!ENTITY branch         "master">
+<!ENTITY supportURL     "https://forums.unraid.net/topic/147982-drive-standby-monitor-plugin-support/">
+<!ENTITY md5            "53372ff661d4dfdc1393cc6b5c71b283">
+<!ENTITY branch         "unraid-7.3-compatibility">
 ]>
 
 <PLUGIN  name="&name;"
@@ -24,6 +24,15 @@
 <CHANGES>
 ##Drive Standby Monitor
 ###&version;
+
+- Added Unraid 7.3 and PHP 8.4 compatibility fixes
+- Made the collector independent of its working directory
+- Fixed 30-day retention for Unix timestamps
+- Batched samples in a transaction and added a query index
+- Protected database reset with POST and Unraid CSRF validation
+- Added collector failures to syslog and fixed main-page JavaScript errors
+
+###2024.05.10-001
 
 - Fixed a bug that could prevent proper fetching of data
 
@@ -93,11 +102,11 @@
     CURRENT_VERSION=0
 
     # Remove old 'source' files
-    rm -f $(ls &boot;/&name;*.txz 2>/dev/null)
+    rm -f &boot;/&name;*.txz
     rm -fR &emhttp;
 
     # Remove old cron and remove from cron.d
-    rm "&boot;/monitor.cron"
+    rm -f "&boot;/monitor.cron"
     update_cron
 
     if [ -e &boot;/.version ]; then

@@ -8,9 +8,10 @@ Markdown="false"
 libxml_use_internal_errors(true); # Suppress any warnings from xml errors.
 
 $scriptName = "DriveStandbyMonitor";
-$docroot = $docroot ?? $_SERVER['DOCUMENT_ROOT'] ?: '/usr/local/emhttp';
+$docroot = $docroot ?? ($_SERVER['DOCUMENT_ROOT'] ?? '');
+$docroot = $docroot ?: '/usr/local/emhttp';
 $pluginRoot = "$docroot/plugins/$scriptName";
-include_once( "./plugins/$scriptName/includes/page.php" );
+require_once( "$pluginRoot/includes/page.php" );
 
 $DSM = new DisksInfo( $disks );
 $DB = new DSMDB( $DB_FILE );
@@ -128,10 +129,20 @@ if( count($DRIVE_STATUS) !== 0 ) {
 <script type="text/javascript">
 
 async function resetDB(){
-    const response = await fetch("/plugins/<?=$scriptName?>/reset_db.php", { "reset" : 1 } );
-    const json = await response.json();
+    const body = new URLSearchParams({
+        csrf_token: <?=json_encode($var['csrf_token'] ?? '')?>
+    });
+    const response = await fetch("/plugins/<?=$scriptName?>/reset_db.php", {
+        method: "POST",
+        credentials: "same-origin",
+        body
+    });
+
+    if (!response.ok) {
+        throw new Error(`Database reset failed (${response.status})`);
+    }
+
     window.location.reload(true);
-    // Do some error checking later
 }
 
 document.addEventListener( 'DOMContentLoaded', () => {

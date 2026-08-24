@@ -8,9 +8,10 @@ Markdown="false"
 libxml_use_internal_errors(true); # Suppress any warnings from xml errors.
 
 $scriptName = "DriveStandbyMonitor";
-$docroot = $docroot ?? $_SERVER['DOCUMENT_ROOT'] ?: '/usr/local/emhttp';
+$docroot = $docroot ?? ($_SERVER['DOCUMENT_ROOT'] ?? '');
+$docroot = $docroot ?: '/usr/local/emhttp';
 $pluginRoot = "$docroot/plugins/$scriptName";
-include_once( "./plugins/$scriptName/includes/page.php" );
+require_once( "$pluginRoot/includes/page.php" );
 
 $DSM = new DisksInfo( $disks );
 $DB = new DSMDB( $DB_FILE );
@@ -146,7 +147,7 @@ if( count($DRIVE_STATUS) !== 0 ) {
 
 function getTabTitleByName( name ){
     for ( let obj of document.querySelectorAll("div.tabs div.title > span.left") ){
-        if (obj.innerText === "Standby Averages") return obj.parentNode;
+        if (obj.innerText === name) return obj.parentNode;
     }
 }
 
@@ -155,6 +156,8 @@ function addButton(Button, Name, autoHide = true, Append = true) {
 
     console.warn("Button Added "+Name);
     let Target = getTabTitleByName(Name);
+
+    if (!Target) return false;
     
     //Build the wrapper element
     let element = document.createElement("span");
@@ -164,13 +167,10 @@ function addButton(Button, Name, autoHide = true, Append = true) {
     element.classList.add("status");
     element.append(Button);
 
-     //$("<span id='"+elementId+"' class='status'>"+Button+"</span>");
-
-
      console.warn(element.querySelectorAll("input[type='button']"));
     rc = true;
     if ( (element.querySelectorAll("input[type='button']")).length > 0) {
-        element.addClass("vhshift");
+        element.classList.add("vhshift");
         
         let input = element.querySelectorAll("input[type='button']")[0];
         
@@ -187,8 +187,8 @@ function addButton(Button, Name, autoHide = true, Append = true) {
         } else {
             Target.prepend(element);
         }
-    } else if (Target.prop('nodeName') === "INPUT") {
-        element.css("display","none");
+    } else if (Target.nodeName === "INPUT") {
+        element.style.display = "none";
 
         if (Append) {
             $('.tabs').append(element);
@@ -196,18 +196,18 @@ function addButton(Button, Name, autoHide = true, Append = true) {
             $('.tabs').prepend(element);
         }
 
-        Target.bind({click:function() {
-            $('#'+elementId).fadeIn('slow');}
+        Target.addEventListener('click', function() {
+            $('#'+element.id).fadeIn('slow');
         });
 
-        if (Target.is(':checked') || (! autoHide)) {
-            $('#'+elementId).fadeIn('slow');
+        if (Target.checked || (! autoHide)) {
+            $('#'+element.id).fadeIn('slow');
         }
 
         $("input[name$=tabs]").each(function() {
             if (! $(this).is(Target) && autoHide ) {
                 $(this).bind({click:function() {
-                    $('#'+elementId).fadeOut('slow');}
+                    $('#'+element.id).fadeOut('slow');}
                 });
             }
         });

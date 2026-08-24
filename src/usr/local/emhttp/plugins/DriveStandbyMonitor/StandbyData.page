@@ -8,9 +8,10 @@ Markdown="false"
 libxml_use_internal_errors(true); # Suppress any warnings from xml errors.
 
 $scriptName = "DriveStandbyMonitor";
-$docroot = $docroot ?? $_SERVER['DOCUMENT_ROOT'] ?: '/usr/local/emhttp';
+$docroot = $docroot ?? ($_SERVER['DOCUMENT_ROOT'] ?? '');
+$docroot = $docroot ?: '/usr/local/emhttp';
 $pluginRoot = "$docroot/plugins/$scriptName";
-include_once( "./plugins/$scriptName/includes/page.php" );
+require_once( "$pluginRoot/includes/page.php" );
 
 $DSM = new DisksInfo( $disks );
 $DB = new DSMDB( $DB_FILE );
